@@ -1,0 +1,65 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ITS • Chọn đường đi</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1130px;padding:22px;background:#f3f6f5;color:#13334a;font:16px/1.5 Arial}h1,h2,p{margin:0 0 10px}h1{font-size:30px}h2{font-size:20px}small,label{display:block;font-weight:bold;color:#386073}small{color:#087969;letter-spacing:2px}main{display:grid;grid-template-columns:285px 1fr;gap:18px}article,aside{background:white;border-radius:15px;padding:20px;border:1px solid #d9e3e3}select,input,button{width:100%;padding:9px;border:1px solid #aac1c9;border-radius:7px;font:inherit;color:#13334a;background:white;margin:4px 0 13px;accent-color:#007566}button{cursor:pointer;background:#13334a;color:white;border:0;margin-bottom:0}svg{width:100%;display:block;background:#f4f8f7;border-radius:10px}#result{color:#006d60;font-size:23px;font-weight:bold}table{border-collapse:collapse;width:100%;text-align:left}td,th{border-bottom:1px solid #dde6e7;padding:8px 5px}th{color:#396072;font-size:14px}details{margin-top:16px}summary{cursor:pointer;font-weight:bold}#hint{margin:9px 0;font-size:15px}.scroll{overflow:auto}#status{font-size:14px;color:#925014}aside p{font-size:14px}input{padding:0}header{margin-bottom:14px}@media(max-width:780px){main{display:block}aside{margin-bottom:15px}body{padding:8px}article{padding:12px}h1{font-size:24px}td,th{font-size:13px}}
+</style>
+<header><small>ITS  /  ĐỀ TÀI 05</small><h1>Đường nào đến nơi sớm hơn?</h1></header>
+<main><aside><label>Điểm đi<select id="start"></select></label><label>Điểm đến<select id="end"></select></label>
+<label>Ưu tiên<select id="mode"><option value="time">Ít phút nhất</option><option value="km">Ít km nhất</option></select></label>
+<label>Tình trạng đoạn C–B<select id="state"><option value="free">Thông thoáng</option><option value="jam">Ùn tắc</option><option value="block">Đóng đường</option></select></label>
+<label>Tốc độ C–B · <span id="speed"></span><input type="range" min="5" max="30" value="30" id="v" step="0.5"></label>
+<p>Các đoạn còn lại đi với tốc độ 30 km/h. Kéo thanh để thử tốc độ khác trên C–B.</p><button id="reset">Về ví dụ ban đầu</button></aside>
+<article><div id="result" aria-live="polite"></div><p id="status"></p><svg id="map" viewBox="0 0 800 328" role="img" aria-label="Sơ đồ bảy điểm, đường xanh đậm là tuyến được chọn"></svg>
+<p id="hint"></p><div class="scroll"><table><thead><tr><th>Cách tìm</th><th>Tuyến</th><th>Km</th><th>Phút</th><th>Điểm đã xét</th></tr></thead><tbody id="compare"></tbody></table></div>
+<details id="more"><summary>Xem từng đoạn và thứ tự xét điểm</summary><div id="trace"></div></details>
+<details><summary>Cách đọc kết quả</summary><p>Đường xanh đậm là tuyến Dijkstra chọn. Số trên đường là km. Vòng màu cam đánh dấu đoạn chậm, nét đứt đỏ là đoạn đóng. Mỗi điểm đã xét được tính một lần, gồm cả điểm đi và đích. Hai cách tìm có thể chọn hai tuyến ngang nhau. Số phút được làm tròn sau khi cộng.</p></details></article></main><p style="margin-top:14px">Bản đồ giả định • Đường hai chiều • Không dùng dữ liệu trực tiếp</p>
+<script>
+const $=id=>document.getElementById(id);
+// Toa do de ve, 200 don vi tren so do tuong ung 1 km theo duong thang.
+const P={A:[70,164,'Quán ăn'],B:[730,164,'Nhà khách'],C:[235,164,'Chợ'],D:[224,49,'Công viên'],E:[576,49,'Trường học'],F:[224,279,'Bến xe'],G:[576,279,'Sân bóng']};
+const roads=[['A','C',1],['C','B',3],['A','D',1.5],['D','E',2],['E','B',1.5],['A','F',2],['F','G',2],['G','B',2]];
+const nodes=Object.keys(P),fmt=n=>Number(n.toFixed(2)).toLocaleString('vi-VN');
+for(let id of ['start','end'])for(let a of nodes)$(id).add(new Option(a+' · '+P[a][2],a));
+function edges(v){return roads.map(([a,b,k])=>({a,b,k,t:a==='C'?v:30})).filter(e=>e.t>0)}
+// Chi phi la km hoac phut. A sao uoc luong phan con lai theo duong thang.
+function solve(s,z,m,v,star){
+ const list=edges(v),seen=[],prev={},dist={[s]:0};
+ function h(a){return star?Math.hypot(P[a][0]-P[z][0],P[a][1]-P[z][1])/200*(m==='km'?1:2):0}
+ while(true){
+ let a=nodes.filter(x=>dist[x]!=null&&!seen.includes(x)).sort((x,y)=>(dist[x]+h(x))-(dist[y]+h(y)))[0];
+ if(!a)return null;
+ seen.push(a);if(a===z)break;
+ for(const e of list){
+ const b=e.a===a?e.b:e.b===a?e.a:null;if(!b||seen.includes(b))continue;
+ const cost=dist[a]+(m==='km'?e.k:60*e.k/e.t);
+ if(cost<(dist[b]??Infinity)){dist[b]=cost;prev[b]=[a,e]}
+ }}
+ // Lan nguoc tu dich de lay tuyen va cong lai tung doan.
+ let path=[z],legs=[],km=0,time=0;
+ while(path[0]!==s){let [a,e]=prev[path[0]];km+=e.k;time+=60*e.k/e.t;legs.unshift(e);path.unshift(a)}
+ return {path,legs,km,time,seen}
+}
+function draw(){
+ let s=$('start').value,z=$('end').value,m=$('mode').value,v=$('state').value==='block'?0:+$('v').value;
+ $('speed').textContent=v?fmt(v)+' km/h':'đã đóng';$('v').disabled=!v;
+ let ans=[false,true].map(b=>solve(s,z,m,v,b)),r=ans[0],route=x=>x.path.join(' → ');
+ $('result').textContent=route(r)+'   ·   '+fmt(r.km)+' km   ·   '+fmt(r.time)+' phút';
+ $('status').textContent=(s===z?'Bạn đã ở điểm đến.  ':'')+'C–B '+(v?'đi với tốc độ '+fmt(v)+' km/h':'đã đóng')+'   •   Ưu tiên '+(m==='km'?'quãng đường':'thời gian');
+ let lines='',labels='';
+ for(let [a,b,k] of roads){
+ let [x,y]=P[a],[u,w]=P[b],on=r.legs.some(e=>e.a===a&&e.b===b),slow=a==='C'&&v<30;
+ let line=(c,d)=>'<line x1="'+x+'" y1="'+y+'" x2="'+u+'" y2="'+w+'" stroke="'+c+'" stroke-width="'+d+'" '+(slow&&!v?'stroke-dasharray="12 9"':'')+'/>';
+ if(slow&&v)lines+=line('#ee9b49',15);
+ lines+=line(on?'#007666':slow?(v?'#ee9b49':'#c43b39'):'#bdcfd2',on?8:5);
+ labels+='<text x="'+((x+u)/2)+'" y="'+((y+w)/2-13)+'">'+fmt(k)+(slow&&!v?' · đóng':'')+'</text>'
+ }
+ for(let a of nodes){let [x,y,n]=P[a];labels+='<circle cx="'+x+'" cy="'+y+'" r="18" fill="'+(r.path.includes(a)?'#007666':'#294960')+'"/><text fill="white" x="'+x+'" y="'+(y+6)+'">'+a+'</text><text x="'+(x+(a==='D'?42:a==='E'?-42:0))+'" y="'+(y+39)+'">'+n+'</text>'}
+ $('map').innerHTML='<g font-family="Arial" font-weight="bold" font-size="18" text-anchor="middle" fill="#18384b">'+lines+labels+'</g>';
+ $('hint').textContent='Xanh đậm là tuyến được chọn. Số trên đường tính bằng km.'+((s+z==='AB'||s+z==='BA')?' Tuyến qua chợ '+(v?'mất '+fmt(2+180/v)+' phút':'đã đóng')+', tuyến qua công viên mất 10 phút.':'');
+ $('compare').innerHTML=ans.map((x,i)=>'<tr>'+[i?'A*':'Dijkstra',route(x),fmt(x.km),fmt(x.time),x.seen.length].map(y=>'<td>'+y+'</td>').join('')+'</tr>').join('');
+ $('trace').innerHTML=ans.map((x,i)=>'<p><b>'+(i?'A*':'Dijkstra')+'</b> xét '+x.seen.join(' → ')+'</p>'+x.legs.map((e,j)=>x.path[j]+'–'+x.path[j+1]+' · '+fmt(e.k)+' km ÷ '+fmt(e.t)+' km/h × 60 = '+fmt(60*e.k/e.t)+' phút').join('<br>')).join('')+'<p>Thứ tự xét là thứ tự tính toán. Xe chỉ đi theo cột Tuyến.</p>';
+}
+$('state').onchange=()=>{$('v').value=$('state').value==='jam'?10:30;draw()};
+$('v').oninput=()=>{$('state').value=+$('v').value===30?'free':'jam';draw()};
+for(let x of ['start','end','mode'])$(x).onchange=draw;
+$('reset').onclick=()=>{$('start').value='A';$('end').value='B';$('mode').value='time';$('state').value='free';$('more').open=false;$('state').onchange()};$('reset').click();
+</script></html>
